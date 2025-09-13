@@ -1,0 +1,9 @@
+dash
+gunicorn
+joblib
+pandas
+numpy
+scikit-learn==1.7.1
+mlflow
+tqdm
+matplotlib

@@ -1,0 +1,14 @@
+artifact_uri: file:///Users/kharelanubhav/Downloads/car-price-project-starter/mlruns/122294601938087104/75019d9340114843b28f8cc0b7d204d5/artifacts
+end_time: 1757769186635
+entry_point_name: ''
+experiment_id: '122294601938087104'
+lifecycle_stage: active
+run_id: 75019d9340114843b28f8cc0b7d204d5
+run_name: lasso-mini-mom0-xavier-lr0.01
+source_name: ''
+source_type: 4
+source_version: ''
+start_time: 1757769183567
+status: 3
+tags: []
+user_id: kharelanubhav

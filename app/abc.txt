@@ -1,0 +1,242 @@
+import dash
+from dash import html, dcc
+from dash.dependencies import Input, Output, State
+import joblib
+import pandas as pd
+import numpy as np
+
+# =====================================================
+# Regularization Classes
+# =====================================================
+class NormalReg:
+    def __init__(self, alpha=0.0):
+        self.alpha = alpha
+    def derivation(self, theta):
+        return np.zeros_like(theta)
+
+class LassoReg:
+    def __init__(self, alpha=0.01):
+        self.alpha = alpha
+    def derivation(self, theta):
+        return self.alpha * np.sign(theta)
+
+class RidgeReg:
+    def __init__(self, alpha=0.01):
+        self.alpha = alpha
+    def derivation(self, theta):
+        return self.alpha * theta
+
+class PolynomialReg:
+    def __init__(self, alpha=0.01, degree=2):
+        self.alpha = alpha
+        self.degree = degree
+    def derivation(self, theta):
+        return self.alpha * (theta ** self.degree)
+
+# =====================================================
+# Custom Linear Regression
+# =====================================================
+class LinearRegression(object):
+    def __init__(self, regularization, lr=0.001, method='batch',
+                 num_epochs=500, batch_size=50,
+                 momentum=0.9, use_momentum=True, init_method='xavier',
+                 grad_clip=1e3):
+        self.lr = lr
+        self.num_epochs = num_epochs
+        self.batch_size = batch_size
+        self.method = method
+        self.regularization = regularization
+        self.momentum = momentum
+        self.use_momentum = use_momentum
+        self.init_method = init_method
+        self.grad_clip = grad_clip
+        self.theta = None
+
+    def _init_theta(self, n):
+        if self.init_method == 'xavier':
+            lower, upper = -(1.0 / np.sqrt(n)), (1.0 / np.sqrt(n))
+            return lower + np.random.rand(n) * (upper - lower)
+        elif self.init_method == 'zeros':
+            return np.zeros(n)
+        else:
+            raise ValueError("init_method must be 'xavier' or 'zeros'")
+
+    def fit(self, X, y):
+        m, n = X.shape
+        self.theta = self._init_theta(n)
+        prev_step = np.zeros_like(self.theta)
+
+        for epoch in range(self.num_epochs):
+            if self.method == "sto":
+                for i in range(m):
+                    Xi = X[i].reshape(1, -1)
+                    yi = y[i:i+1]
+                    prev_step = self._train(Xi, yi, prev_step)
+            elif self.method == "mini":
+                for start in range(0, m, self.batch_size):
+                    Xi = X[start:start+self.batch_size]
+                    yi = y[start:start+self.batch_size]
+                    prev_step = self._train(Xi, yi, prev_step)
+            else:  # batch
+                prev_step = self._train(X, y, prev_step)
+
+    def _train(self, X, y, prev_step):
+        yhat = self.predict(X).reshape(-1)
+        y = y.reshape(-1)
+        m = X.shape[0]
+        grad = (1.0/m) * (X.T @ (yhat - y))
+
+        reg_grad = self.regularization.derivation(self.theta)
+        reg_grad = np.array(reg_grad, dtype=float)
+        reg_grad[0] = 0.0  # don’t regularize bias
+        grad = grad + reg_grad
+
+        prev_step = self.update(grad, prev_step)
+        return prev_step
+
+    def update(self, grad, prev_step):
+        grad = np.clip(grad, -self.grad_clip, self.grad_clip)
+        step = self.lr * grad
+        if self.use_momentum:
+            self.theta = self.theta - step + self.momentum * prev_step
+        else:
+            self.theta = self.theta - step
+        return step
+
+    def predict(self, X):
+        return (X @ self.theta).ravel()
+
+# =====================================================
+# Pipeline Wrapper
+# =====================================================
+class CarPricePipeline:
+    def __init__(self, preprocessor, xscaler, yscaler, model):
+        self.preprocessor = preprocessor
+        self.xscaler = xscaler
+        self.yscaler = yscaler
+        self.model = model
+
+    def predict(self, X_raw):
+        X_pre = self.preprocessor.transform(X_raw)
+
+        if hasattr(X_pre, "toarray"):
+            X_pre = X_pre.toarray()
+
+        X_scaled = self.xscaler.transform(X_pre)
+        if hasattr(X_scaled, "toarray"):
+            X_scaled = X_scaled.toarray()
+
+        X_aug = np.hstack([np.ones((X_scaled.shape[0], 1)), X_scaled])
+        y_log_scaled = self.model.predict(X_aug)
+        y_log = self.yscaler.inverse_transform(y_log_scaled.reshape(-1, 1)).ravel()
+        y_final = np.expm1(y_log)
+
+        # ✅ Clamp unrealistic values
+        y_final = np.maximum(50000, y_final)
+        return y_final
+
+# =====================================================
+# Load the Saved Pipeline
+# =====================================================
+pipeline = joblib.load("car_price_pipeline.pkl")
+
+# =====================================================
+# Dash App
+# =====================================================
+app = dash.Dash(__name__, suppress_callback_exceptions=True)
+server = app.server
+
+app.layout = html.Div([
+    html.H1("🚗 Car Price Prediction (Custom Linear Regression Model)"),
+    html.P("Enter your car details below to predict price."),
+
+    html.Div([
+        html.Label("Year:"),
+        dcc.Input(id="year", type="number", placeholder="e.g. 2018"),
+
+        html.Label("Fuel:"),
+        dcc.Dropdown(
+            id="fuel",
+            options=[{"label": f, "value": f} for f in ["Petrol", "Diesel"]],
+            placeholder="Select Fuel"
+        ),
+
+        html.Label("Brand:"),
+        dcc.Input(id="brand", type="text", placeholder="e.g. Maruti"),
+
+        html.Label("Transmission:"),
+        dcc.Dropdown(
+            id="transmission",
+            options=[{"label": t, "value": t} for t in ["Manual", "Automatic"]],
+            placeholder="Select Transmission"
+        ),
+
+        html.Label("Engine (CC):"),
+        dcc.Input(id="engine", type="number", placeholder="e.g. 1498"),
+
+        html.Label("Max Power (bhp):"),
+        dcc.Input(id="max_power", type="number", step=0.1, placeholder="e.g. 103.5"),
+
+        html.Label("Mileage (km/l):"),
+        dcc.Input(id="mileage", type="number", step=0.1, placeholder="e.g. 18.9"),
+
+        html.Br(), html.Br(),
+        html.Button("Predict Price", id="submit-button", n_clicks=0,
+                    style={"backgroundColor": "#007BFF", "color": "white", "padding": "10px 20px"}),
+    ], style={
+        "display": "grid",
+        "grid-template-columns": "200px 300px",
+        "gap": "12px",
+        "margin-bottom": "20px"
+    }),
+
+    html.Div(id="output-box", style={"marginTop": "20px", "fontSize": 22, "color": "darkblue"})
+])
+
+# =====================================================
+# Callback
+# =====================================================
+@app.callback(
+    Output("output-box", "children"),
+    Input("submit-button", "n_clicks"),
+    State("year", "value"),
+    State("fuel", "value"),
+    State("brand", "value"),
+    State("transmission", "value"),
+    State("engine", "value"),
+    State("max_power", "value"),
+    State("mileage", "value"),
+)
+def predict_price(n_clicks, year, fuel, brand, transmission, engine, max_power, mileage):
+    if n_clicks > 0:
+        # 🚫 Block if any field is empty
+        if any(v is None or v == "" for v in [year, fuel, brand, transmission, engine, max_power, mileage]):
+            return "⚠️ Please fill all fields before predicting."
+
+        try:
+            # Always feed km_driven=12 (hidden from UI)
+            data = {
+                "year": year,
+                "km_driven": 12,
+                "fuel": fuel,
+                "brand": brand,
+                "transmission": transmission,
+                "engine": engine,
+                "max_power": max_power,
+                "mileage": mileage
+            }
+            input_df = pd.DataFrame([data])
+            prediction = pipeline.predict(input_df)[0]
+
+            if prediction <= 50000:
+                return "⚠️ Prediction seems unrealistic (too low). Please check inputs."
+            return f"✅ Predicted Price: ₹{round(prediction, 2):,}"
+        except Exception as e:
+            return f"⚠️ Error: {str(e)}"
+    return ""
+
+# =====================================================
+# Run App
+# =====================================================
+if __name__ == "__main__":
+    app.run(debug=True)

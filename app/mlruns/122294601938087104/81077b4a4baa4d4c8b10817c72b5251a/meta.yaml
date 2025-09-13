@@ -1,0 +1,14 @@
+artifact_uri: file:///Users/kharelanubhav/Downloads/car-price-project-starter/mlruns/122294601938087104/81077b4a4baa4d4c8b10817c72b5251a/artifacts
+end_time: 1757769418381
+entry_point_name: ''
+experiment_id: '122294601938087104'
+lifecycle_stage: active
+run_id: 81077b4a4baa4d4c8b10817c72b5251a
+run_name: Fold-2
+source_name: ''
+source_type: 4
+source_version: ''
+start_time: 1757769418010
+status: 3
+tags: []
+user_id: kharelanubhav

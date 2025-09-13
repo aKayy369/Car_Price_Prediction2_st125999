@@ -1,20 +1,30 @@
-# Simple Dockerfile for the Dash app
-FROM python:3.11-slim
+# Use official Python image
+FROM python:3.13-slim
 
+# Set working directory
 WORKDIR /app
 
-# System deps (optional but good for pandas wheels)
-RUN apt-get update && apt-get install -y --no-install-recommends \
+# Install system dependencies
+RUN apt-get update && apt-get install -y \
     build-essential \
+    python3-dev \
     && rm -rf /var/lib/apt/lists/*
 
-# Copy requirements and install
-COPY requirements.txt /app/requirements.txt
+# Copy requirements file
+COPY requirements.txt .
+
+# Install dependencies
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Copy entire project (model should be created beforehand)
-COPY . /app
+# Copy project files
+COPY . .
 
-# Expose port and run
+# Expose port for Dash app (default 8050)
 EXPOSE 8050
-CMD ["python", "app/app.py"]
+
+# Run the notebook as a script OR start Dash app
+# Option 1: Run as Jupyter Notebook server
+# CMD ["jupyter", "notebook", "--ip=0.0.0.0", "--allow-root"]
+
+# Option 2: Run your app.py (preferred if you have Dash/Flask app)
+CMD ["python", "app.py"]

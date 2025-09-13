@@ -1,0 +1,14 @@
+artifact_uri: file:///Users/kharelanubhav/Downloads/car-price-project-starter/mlruns/122294601938087104/6739f4a44a384799b8c602ce36fbc917/artifacts
+end_time: 1757769440266
+entry_point_name: ''
+experiment_id: '122294601938087104'
+lifecycle_stage: active
+run_id: 6739f4a44a384799b8c602ce36fbc917
+run_name: ridge-batch-mom0-zeros-lr0.0001
+source_name: ''
+source_type: 4
+source_version: ''
+start_time: 1757769436970
+status: 3
+tags: []
+user_id: kharelanubhav
